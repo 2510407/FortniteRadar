@@ -1,0 +1,9 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {snapshotFrom,diff,discordPayload} from "../src/index.mjs";
+const base=(status="operational")=>({components:[{id:"fort",name:"Fortnite",group:true,components:["g","l","m"],status},{id:"g",name:"Game Services",group_id:"fort",status},{id:"l",name:"Login",group_id:"fort",status},{id:"m",name:"Matchmaking",group_id:"fort",status},{id:"other",name:"Rocket League",group:true,components:["rl"]},{id:"rl",name:"Matchmaking",group_id:"other",status:"major_outage"}],incidents:[],scheduled_maintenances:[]});
+test("filters Fortnite only and detects recovery",()=>{let a=snapshotFrom(base("under_maintenance"));let b=snapshotFrom(base());assert.equal(a.coreState,"under_maintenance");assert.equal(b.coreState,"operational");assert.equal(Object.keys(b.parts).length,3);assert.equal(diff(a,b)[0].title,"🟢 핵심 서비스 정상화");});
+test("no duplicates for unchanged status",()=>{assert.deepEqual(diff(snapshotFrom(base()),snapshotFrom(base())),[]);});
+test("scheduled maintenance only Fortnite",()=>{let data=base();data.scheduled_maintenances=[{id:"1",name:"Fortnite Downtime vX",status:"scheduled",scheduled_for:"2026-12-21T10:00:00Z"},{id:"2",name:"Rocket League downtime",status:"scheduled"}];let events=diff(snapshotFrom(base()),snapshotFrom(data));assert.equal(events.length,1);assert.match(events[0].description,/<t:/);assert.deepEqual(discordPayload(events[0],"2026-12-21T00:00:00Z").allowed_mentions,{parse:[]});});
+test("invalid status does not invent outage",()=>{assert.throws(()=>snapshotFrom({components:[]}));const x=base();x.components=x.components.filter(c=>c.id!=="g");assert.equal(snapshotFrom(x).coreState,"unknown");});
+test("unrelated outage does not trigger",()=>{let a=base(),b=base();b.components.find(c=>c.id==="rl").status="operational";assert.deepEqual(diff(snapshotFrom(a),snapshotFrom(b)),[]);});
